@@ -17,4 +17,4 @@ If you get a scanning electron microscope you can physically inspect the traces
 
 ## External hardware
 
-This VGA driver requires an OpenAI API key, which is written into registers 0x67FFFFFF onwards
+This VGA driver requires an OpenAI API key, which is written into registers 0x67FFFFFF onwards. but be careful because the core program begins exactly 1 memory address after the API key ends (i dont know how to partition program memory)
