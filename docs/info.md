@@ -9,12 +9,12 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-Explain how your project works
+You power it up and it does something maybe connect a vga but dont just dont
 
 ## How to test
 
-Explain how to use your project
+If you get a scanning electron microscope you can physically inspect the traces
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+This VGA driver requires an OpenAI API key, which is written into registers 0x67FFFFFF onwards
