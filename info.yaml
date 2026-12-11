@@ -3,8 +3,8 @@
 project:
   title:        "Icon but different"      # Project title
   author:       "limyeodi"      # Your name
-  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "This might be one of the projects ever"      # One line description of what your project does
+  discord:      "hyanoidal"      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
+  description:  "hyena bounce"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     25175000       # Clock frequency in Hz (or 0 if not applicable)
 

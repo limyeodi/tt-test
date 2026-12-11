@@ -78,10 +78,10 @@ module tt_um_limyeodi_wahoo (
       .pixel(pixel_value)
   );
 
-  palette palette_inst (
-      .color_index(cfg_color ? color_index : `COLOR_WHITE),
-      .rrggbb(color)
-  );
+palette palette_inst (
+    .color_index(color_index),   // was: cfg_color ? color_index : `COLOR_WHITE
+    .rrggbb(color)
+);
 
   // RGB output logic
   always @(posedge clk) begin

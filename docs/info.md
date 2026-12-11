@@ -9,12 +9,12 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-You power it up and it does something maybe connect a vga but dont just dont
+It's the same as the Logo preset - with a different picture and colour change on bounce
 
 ## How to test
 
-If you get a scanning electron microscope you can physically inspect the traces
+If you get a really good microscope you can physically inspect the traces after etching away the first layer!
 
 ## External hardware
 
-This VGA driver requires an OpenAI API key, which is written into registers 0x67FFFFFF onwards. but be careful because the core program begins exactly 1 memory address after the API key ends (i dont know how to partition program memory)
+...display

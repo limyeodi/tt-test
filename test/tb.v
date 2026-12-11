@@ -4,7 +4,7 @@
 /* This testbenchjust instantiates the module and makes some convenient wires
    that can be driven / tested by the cocotb test.py.
 */
-module tt_um_limyeodi_wahoo ();
+module tt_um_limyeodi_wahoo();
 
   // Dump the signals to a FST file. You can view it with gtkwave or surfer.
   initial begin
@@ -28,7 +28,7 @@ module tt_um_limyeodi_wahoo ();
 `endif
 
   // Replace tt_um_example with your module name:
-  tt_um_example user_project (
+tt_um_limyeodi_wahoo user_project (
 
       // Include power ports for the Gate Level test:
 `ifdef GL_TEST
