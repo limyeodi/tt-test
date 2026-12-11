@@ -2,49 +2,35 @@
  * Copyright (c) 2024 Tiny Tapeout LTD
  * SPDX-License-Identifier: Apache-2.0
  * Author: Uri Shaked
+ * Modified for two bouncing logos
  */
 
 `default_nettype none
 
-parameter LOGO_SIZE = 128;  // Size of the logo in pixels
-parameter DISPLAY_WIDTH = 640;  // VGA display width
-parameter DISPLAY_HEIGHT = 480;  // VGA display height
-
-`define COLOR_WHITE 3'd7
+parameter LOGO_SIZE = 128;
+parameter DISPLAY_WIDTH = 640;
+parameter DISPLAY_HEIGHT = 480;
 
 module tt_um_limyeodi_wahoo (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+    input  wire [7:0] ui_in,
+    output wire [7:0] uo_out,
+    input  wire [7:0] uio_in,
+    output wire [7:0] uio_out,
+    output wire [7:0] uio_oe,
+    input  wire       ena,
+    input  wire       clk,
+    input  wire       rst_n
 );
 
-  // VGA signals
-  wire hsync;
-  wire vsync;
-  reg [1:0] R;
-  reg [1:0] G;
-  reg [1:0] B;
-  wire video_active;
-  wire [9:0] pix_x;
-  wire [9:0] pix_y;
+  wire hsync, vsync, video_active;
+  wire [9:0] pix_x, pix_y;
+  reg [1:0] R, G, B;
 
-  // Configuration
   wire cfg_tile = ui_in[0];
-  wire cfg_color = ui_in[1];
 
-  // TinyVGA PMOD
   assign uo_out  = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
-
-  // Unused outputs assigned to 0.
   assign uio_out = 0;
   assign uio_oe  = 0;
-
-  // Suppress unused signals warning
   wire _unused_ok = &{ena, ui_in[7:1], uio_in};
 
   reg [9:0] prev_y;
@@ -59,76 +45,137 @@ module tt_um_limyeodi_wahoo (
       .vpos(pix_y)
   );
 
-  reg [9:0] logo_left;
-  reg [9:0] logo_top;
-  reg dir_x;
-  reg dir_y;
+  // --- Logo 1 ---
+  reg [9:0] logo1_left, logo1_top;
+  reg dir1_x, dir1_y;
+  reg [2:0] color1_index;
+  wire [5:0] color1;
+  wire [9:0] x1 = pix_x - logo1_left;
+  wire [9:0] y1 = pix_y - logo1_top;
+  wire logo1_hit = cfg_tile || (x1[9:7] == 0 && y1[9:7] == 0);
+  wire pixel1;
+  bitmap_rom rom1 (.x(x1[6:0]), .y(y1[6:0]), .pixel(pixel1));
+  palette pal1 (.color_index(color1_index), .rrggbb(color1));
 
-  wire pixel_value;
-  reg [2:0] color_index;
-  wire [5:0] color;
+  // --- Logo 2 ---
+  reg [9:0] logo2_left, logo2_top;
+  reg dir2_x, dir2_y;
+  reg [2:0] color2_index;
+  wire [5:0] color2;
+  wire [9:0] x2 = pix_x - logo2_left;
+  wire [9:0] y2 = pix_y - logo2_top;
+  wire logo2_hit = cfg_tile || (x2[9:7] == 0 && y2[9:7] == 0);
+  wire pixel2;
+  bitmap_rom rom2 (.x(x2[6:0]), .y(y2[6:0]), .pixel(pixel2));
+  palette pal2 (.color_index(color2_index), .rrggbb(color2));
 
-  wire [9:0] x = pix_x - logo_left;
-  wire [9:0] y = pix_y - logo_top;
-  wire logo_pixels = cfg_tile || (x[9:7] == 0 && y[9:7] == 0);
+  // Collision detection helpers (module scope)
+  wire signed [10:0] dx = $signed({1'b0, logo1_left}) - $signed({1'b0, logo2_left});
+  wire signed [10:0] dy = $signed({1'b0, logo1_top})  - $signed({1'b0, logo2_top});
 
-  bitmap_rom rom1 (
-      .x(x[6:0]),
-      .y(y[6:0]),
-      .pixel(pixel_value)
-  );
+  wire overlap_x = (logo1_left < logo2_left + LOGO_SIZE) && (logo1_left + LOGO_SIZE > logo2_left);
+  wire overlap_y = (logo1_top  < logo2_top  + LOGO_SIZE) && (logo1_top  + LOGO_SIZE > logo2_top);
 
-palette palette_inst (
-    .color_index(color_index),   // was: cfg_color ? color_index : `COLOR_WHITE
-    .rrggbb(color)
-);
+  wire approaching_x = (dir1_x != dir2_x) && ((dx > 0 && !dir1_x) || (dx < 0 && dir1_x));
+  wire approaching_y = (dir1_y != dir2_y) && ((dy > 0 && !dir1_y) || (dy < 0 && dir1_y));
 
-  // RGB output logic
+  // RGB output 
   always @(posedge clk) begin
     if (~rst_n) begin
-      R <= 0;
-      G <= 0;
-      B <= 0;
+      R <= 0; G <= 0; B <= 0;
     end else begin
-      R <= 0;
-      G <= 0;
-      B <= 0;
-      if (video_active && logo_pixels) begin
-        R <= pixel_value ? color[5:4] : 0;
-        G <= pixel_value ? color[3:2] : 0;
-        B <= pixel_value ? color[1:0] : 0;
+      R <= 0; G <= 0; B <= 0;
+      if (video_active) begin
+        if (logo2_hit && pixel2) begin
+          R <= color2[5:4]; G <= color2[3:2]; B <= color2[1:0];
+        end else if (logo1_hit && pixel1) begin
+          R <= color1[5:4]; G <= color1[3:2]; B <= color1[1:0];
+        end
       end
     end
   end
 
-  // Bouncing logic
+  // Bouncing + collision logic per frame
   always @(posedge clk) begin
     if (~rst_n) begin
-      logo_left <= 200;
-      logo_top <= 200;
-      dir_y <= 0;
-      dir_x <= 1;
-      color_index <= 0;
+      logo1_left <= 100; logo1_top <= 100;
+      dir1_x <= 1; dir1_y <= 0;
+      color1_index <= 0;
+
+      logo2_left <= 300; logo2_top <= 200;
+      dir2_x <= 0; dir2_y <= 1;
+      color2_index <= 3;
     end else begin
       prev_y <= pix_y;
       if (pix_y == 0 && prev_y != pix_y) begin
-        logo_left <= logo_left + (dir_x ? 1 : -1);
-        logo_top  <= logo_top + (dir_y ? 1 : -1);
-        if (logo_left - 1 == 0 && !dir_x) begin
-          dir_x <= 1;
-          color_index <= color_index + 1;
+        // Move both
+        logo1_left <= logo1_left + (dir1_x ? 1 : -1);
+        logo1_top  <= logo1_top  + (dir1_y ? 1 : -1);
+        logo2_left <= logo2_left + (dir2_x ? 1 : -1);
+        logo2_top  <= logo2_top  + (dir2_y ? 1 : -1);
+
+        // Wall bounces for logo 1
+        if (logo1_left - 1 == 0 && !dir1_x) begin
+          dir1_x <= 1;
+          color1_index <= color1_index + 1;
         end
-        if (logo_left + 1 == DISPLAY_WIDTH - LOGO_SIZE && dir_x) begin
-          dir_x <= 0;
-          color_index <= color_index + 1;
+        if (logo1_left + 1 == DISPLAY_WIDTH - LOGO_SIZE && dir1_x) begin
+          dir1_x <= 0;
+          color1_index <= color1_index + 1;
         end
-        if (logo_top - 1 == 0 && !dir_y) begin
-          dir_y <= 1;
-          color_index <= color_index + 1;
+        if (logo1_top - 1 == 0 && !dir1_y) begin
+          dir1_y <= 1;
+          color1_index <= color1_index + 1;
         end
-        if (logo_top + 1 == DISPLAY_HEIGHT - LOGO_SIZE && dir_y) begin
-          dir_y <= 0;
-          color_index <= color_index + 1;
+        if (logo1_top + 1 == DISPLAY_HEIGHT - LOGO_SIZE && dir1_y) begin
+          dir1_y <= 0;
+          color1_index <= color1_index + 1;
+        end
+
+        // Wall bounces for logo 2
+        if (logo2_left - 1 == 0 && !dir2_x) begin
+          dir2_x <= 1;
+          color2_index <= color2_index + 1;
+        end
+        if (logo2_left + 1 == DISPLAY_WIDTH - LOGO_SIZE && dir2_x) begin
+          dir2_x <= 0;
+          color2_index <= color2_index + 1;
+        end
+        if (logo2_top - 1 == 0 && !dir2_y) begin
+          dir2_y <= 1;
+          color2_index <= color2_index + 1;
+        end
+        if (logo2_top + 1 == DISPLAY_HEIGHT - LOGO_SIZE && dir2_y) begin
+          dir2_y <= 0;
+          color2_index <= color2_index + 1;
+        end
+
+        // Mutual collision (AABB)
+        if (overlap_x && overlap_y) begin
+          if (approaching_x) begin
+            dir1_x <= ~dir1_x;
+            dir2_x <= ~dir2_x;
+            // Nudge apart on X
+            if (logo1_left < logo2_left)
+              logo1_left <= logo1_left - 1;
+            else
+              logo2_left <= logo2_left - 1;
+          end
+          if (approaching_y) begin
+            dir1_y <= ~dir1_y;
+            dir2_y <= ~dir2_y;
+            // Nudge apart on Y
+            if (logo1_top < logo2_top)
+              logo1_top <= logo1_top - 1;
+            else
+              logo2_top <= logo2_top - 1;
+          end
+
+          // Change color 
+          if (approaching_x || approaching_y) begin
+            color1_index <= color1_index + 1;
+            color2_index <= color2_index + 1;
+          end
         end
       end
     end
