@@ -2,7 +2,7 @@
  * Copyright (c) 2024 Tiny Tapeout LTD
  * SPDX-License-Identifier: Apache-2.0
  * Author: Uri Shaked
- * Modified for two bouncing logos
+ * Modified for two bouncing logos with mutual collision (shared ROM)
  */
 
 `default_nettype none
@@ -53,8 +53,6 @@ module tt_um_limyeodi_wahoo (
   wire [9:0] x1 = pix_x - logo1_left;
   wire [9:0] y1 = pix_y - logo1_top;
   wire logo1_hit = cfg_tile || (x1[9:7] == 0 && y1[9:7] == 0);
-  wire pixel1;
-  bitmap_rom rom1 (.x(x1[6:0]), .y(y1[6:0]), .pixel(pixel1));
   palette pal1 (.color_index(color1_index), .rrggbb(color1));
 
   // --- Logo 2 ---
@@ -65,9 +63,18 @@ module tt_um_limyeodi_wahoo (
   wire [9:0] x2 = pix_x - logo2_left;
   wire [9:0] y2 = pix_y - logo2_top;
   wire logo2_hit = cfg_tile || (x2[9:7] == 0 && y2[9:7] == 0);
-  wire pixel2;
-  bitmap_rom rom2 (.x(x2[6:0]), .y(y2[6:0]), .pixel(pixel2));
   palette pal2 (.color_index(color2_index), .rrggbb(color2));
+
+  // Shared ROM (muxed address – logo 2 has priority)
+  wire [6:0] rom_x = logo2_hit ? x2[6:0] : x1[6:0];
+  wire [6:0] rom_y = logo2_hit ? y2[6:0] : y1[6:0];
+  wire pixel_value;
+
+  bitmap_rom rom (
+      .x(rom_x),
+      .y(rom_y),
+      .pixel(pixel_value)
+  );
 
   // Collision detection helpers (module scope)
   wire signed [10:0] dx = $signed({1'b0, logo1_left}) - $signed({1'b0, logo2_left});
@@ -79,23 +86,23 @@ module tt_um_limyeodi_wahoo (
   wire approaching_x = (dir1_x != dir2_x) && ((dx > 0 && !dir1_x) || (dx < 0 && dir1_x));
   wire approaching_y = (dir1_y != dir2_y) && ((dy > 0 && !dir1_y) || (dy < 0 && dir1_y));
 
-  // RGB output 
+  // RGB output – logo 2 has priority on overlap
   always @(posedge clk) begin
     if (~rst_n) begin
       R <= 0; G <= 0; B <= 0;
     end else begin
       R <= 0; G <= 0; B <= 0;
       if (video_active) begin
-        if (logo2_hit && pixel2) begin
+        if (logo2_hit && pixel_value) begin
           R <= color2[5:4]; G <= color2[3:2]; B <= color2[1:0];
-        end else if (logo1_hit && pixel1) begin
+        end else if (logo1_hit && pixel_value) begin
           R <= color1[5:4]; G <= color1[3:2]; B <= color1[1:0];
         end
       end
     end
   end
 
-  // Bouncing + collision logic per frame
+  // Bouncing + collision logic (once per frame)
   always @(posedge clk) begin
     if (~rst_n) begin
       logo1_left <= 100; logo1_top <= 100;
@@ -150,7 +157,7 @@ module tt_um_limyeodi_wahoo (
           color2_index <= color2_index + 1;
         end
 
-        // Mutual collision (AABB)
+        // Mutual collision (AABB) – only respond when approaching
         if (overlap_x && overlap_y) begin
           if (approaching_x) begin
             dir1_x <= ~dir1_x;
@@ -171,7 +178,7 @@ module tt_um_limyeodi_wahoo (
               logo2_top <= logo2_top - 1;
           end
 
-          // Change color 
+          // Change color only on a real bounce
           if (approaching_x || approaching_y) begin
             color1_index <= color1_index + 1;
             color2_index <= color2_index + 1;
