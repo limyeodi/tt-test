@@ -4,7 +4,8 @@
 /* This testbenchjust instantiates the module and makes some convenient wires
    that can be driven / tested by the cocotb test.py.
 */
-module tt_um_limyeodi_wahoo();
+
+module tb();
 
   // Dump the signals to a FST file. You can view it with gtkwave or surfer.
   initial begin
@@ -26,6 +27,7 @@ module tt_um_limyeodi_wahoo();
   wire VPWR = 1'b1;
   wire VGND = 1'b0;
 `endif
+
 
   // Replace tt_um_example with your module name:
 tt_um_limyeodi_wahoo user_project (
