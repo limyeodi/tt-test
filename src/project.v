@@ -2,7 +2,8 @@
  * Copyright (c) 2024 Tiny Tapeout LTD
  * SPDX-License-Identifier: Apache-2.0
  * Author: Uri Shaked
- * Modified for two bouncing logos with mutual collision (shared ROM)
+ * Modified for two bouncing logos with mutual collision
+ * (shared ROM + shared palette + simpler collision)
  */
 
 `default_nettype none
@@ -49,23 +50,19 @@ module tt_um_limyeodi_wahoo (
   reg [9:0] logo1_left, logo1_top;
   reg dir1_x, dir1_y;
   reg [2:0] color1_index;
-  wire [5:0] color1;
   wire [9:0] x1 = pix_x - logo1_left;
   wire [9:0] y1 = pix_y - logo1_top;
   wire logo1_hit = cfg_tile || (x1[9:7] == 0 && y1[9:7] == 0);
-  palette pal1 (.color_index(color1_index), .rrggbb(color1));
 
   // --- Logo 2 ---
   reg [9:0] logo2_left, logo2_top;
   reg dir2_x, dir2_y;
   reg [2:0] color2_index;
-  wire [5:0] color2;
   wire [9:0] x2 = pix_x - logo2_left;
   wire [9:0] y2 = pix_y - logo2_top;
   wire logo2_hit = cfg_tile || (x2[9:7] == 0 && y2[9:7] == 0);
-  palette pal2 (.color_index(color2_index), .rrggbb(color2));
 
-  // Shared ROM (muxed address – logo 2 has priority)
+  // Shared ROM (logo 2 has priority)
   wire [6:0] rom_x = logo2_hit ? x2[6:0] : x1[6:0];
   wire [6:0] rom_y = logo2_hit ? y2[6:0] : y1[6:0];
   wire pixel_value;
@@ -76,15 +73,14 @@ module tt_um_limyeodi_wahoo (
       .pixel(pixel_value)
   );
 
-  // Collision detection helpers (module scope)
-  wire signed [10:0] dx = $signed({1'b0, logo1_left}) - $signed({1'b0, logo2_left});
-  wire signed [10:0] dy = $signed({1'b0, logo1_top})  - $signed({1'b0, logo2_top});
+  // Shared palette (logo 2 has priority)
+  wire [2:0] color_index = logo2_hit ? color2_index : color1_index;
+  wire [5:0] color;
+  palette pal (.color_index(color_index), .rrggbb(color));
 
+  // Simple overlap detection
   wire overlap_x = (logo1_left < logo2_left + LOGO_SIZE) && (logo1_left + LOGO_SIZE > logo2_left);
   wire overlap_y = (logo1_top  < logo2_top  + LOGO_SIZE) && (logo1_top  + LOGO_SIZE > logo2_top);
-
-  wire approaching_x = (dir1_x != dir2_x) && ((dx > 0 && !dir1_x) || (dx < 0 && dir1_x));
-  wire approaching_y = (dir1_y != dir2_y) && ((dy > 0 && !dir1_y) || (dy < 0 && dir1_y));
 
   // RGB output – logo 2 has priority on overlap
   always @(posedge clk) begin
@@ -94,9 +90,9 @@ module tt_um_limyeodi_wahoo (
       R <= 0; G <= 0; B <= 0;
       if (video_active) begin
         if (logo2_hit && pixel_value) begin
-          R <= color2[5:4]; G <= color2[3:2]; B <= color2[1:0];
+          R <= color[5:4]; G <= color[3:2]; B <= color[1:0];
         end else if (logo1_hit && pixel_value) begin
-          R <= color1[5:4]; G <= color1[3:2]; B <= color1[1:0];
+          R <= color[5:4]; G <= color[3:2]; B <= color[1:0];
         end
       end
     end
@@ -157,32 +153,26 @@ module tt_um_limyeodi_wahoo (
           color2_index <= color2_index + 1;
         end
 
-        // Mutual collision (AABB) – only respond when approaching
+        // Simple mutual collision (reverse both + nudge apart)
         if (overlap_x && overlap_y) begin
-          if (approaching_x) begin
-            dir1_x <= ~dir1_x;
-            dir2_x <= ~dir2_x;
-            // Nudge apart on X
-            if (logo1_left < logo2_left)
-              logo1_left <= logo1_left - 1;
-            else
-              logo2_left <= logo2_left - 1;
-          end
-          if (approaching_y) begin
-            dir1_y <= ~dir1_y;
-            dir2_y <= ~dir2_y;
-            // Nudge apart on Y
-            if (logo1_top < logo2_top)
-              logo1_top <= logo1_top - 1;
-            else
-              logo2_top <= logo2_top - 1;
-          end
+          dir1_x <= ~dir1_x;
+          dir1_y <= ~dir1_y;
+          dir2_x <= ~dir2_x;
+          dir2_y <= ~dir2_y;
 
-          // Change color only on a real bounce
-          if (approaching_x || approaching_y) begin
-            color1_index <= color1_index + 1;
-            color2_index <= color2_index + 1;
-          end
+          // Nudge apart
+          if (logo1_left < logo2_left)
+            logo1_left <= logo1_left - 1;
+          else
+            logo2_left <= logo2_left - 1;
+
+          if (logo1_top < logo2_top)
+            logo1_top <= logo1_top - 1;
+          else
+            logo2_top <= logo2_top - 1;
+
+          color1_index <= color1_index + 1;
+          color2_index <= color2_index + 1;
         end
       end
     end
